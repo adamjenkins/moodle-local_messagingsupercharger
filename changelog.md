@@ -3,6 +3,16 @@
 All notable changes to this plugin are documented here, newest first, in the
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [Unreleased]
+
+### Fixed
+
+- With developer debugging on, pages failed with "Too much data passed as arguments to
+  js_call_amd" when the configuration sent to the browser passed 1,024 characters, which
+  translated text (Arabic and other non-Latin languages) or a longer list of accepted file
+  types caused. The configuration is now put in the page as a JSON script element and read
+  by `main.js` (#6, reported by drachels).
+
 ## [0.1.5] - 2026-11-09
 
 ### Fixed

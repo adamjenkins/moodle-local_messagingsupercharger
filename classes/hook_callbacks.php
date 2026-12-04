@@ -32,6 +32,9 @@ class hook_callbacks {
     /** @var string[] Page layouts that never show the messaging drawer. */
     const SKIP_LAYOUTS = ['embedded', 'popup', 'maintenance', 'print', 'redirect', 'secure', 'frametop'];
 
+    /** @var string The id of the script element that carries the configuration to main.js. */
+    const CONFIG_ELEMENT_ID = 'local-messagingsupercharger-config';
+
     /**
      * Load the plugin's JavaScript on pages that can show messaging.
      *
@@ -45,7 +48,17 @@ class hook_callbacks {
         if (in_array($PAGE->pagelayout, self::SKIP_LAYOUTS, true)) {
             return;
         }
-        $PAGE->requires->js_call_amd('local_messagingsupercharger/main', 'init', [self::js_config()]);
+        // The configuration goes in the page as JSON, not as an argument: core warns when the arguments of
+        // js_call_amd() pass 1024 characters, and translated text makes them longer.
+        $config = json_encode(
+            self::js_config(),
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+        $hook->add_html(\html_writer::tag('script', $config, [
+            'id' => self::CONFIG_ELEMENT_ID,
+            'type' => 'application/json',
+        ]));
+        $PAGE->requires->js_call_amd('local_messagingsupercharger/main', 'init');
     }
 
     /**

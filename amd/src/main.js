@@ -42,14 +42,16 @@ const attach = () => {
 };
 
 /**
- * Start.
- *
- * @param {Object} config Configuration from the server
+ * Start, with the configuration the server put in the page as JSON.
  */
-export const init = async(config) => {
+export const init = async() => {
     const pending = new Pending('local_messagingsupercharger/main:init');
     try {
-        await load(config);
+        const configelement = document.getElementById('local-messagingsupercharger-config');
+        if (!configelement) {
+            throw new Error('The Messaging Supercharger configuration is missing from the page');
+        }
+        await load(JSON.parse(configelement.textContent));
         Interceptor.install();
         DrawerGuard.install();
         attach();
