@@ -1,5 +1,5 @@
 # Changes
 
-## v0.1.5
+## v0.1.6
 
-- The message drawer width chosen with the resize handle is now remembered for good. It used to be forgotten whenever the site's caches were purged, because Moodle empties browser storage at that point. The width is now saved with the user's account, so it also carries across browsers and devices, and it shrinks to fit a smaller screen.
+- Fixed pages failing with "Too much data passed as arguments to js_call_amd" when developer debugging is on. It happened when the site language uses a non-Latin script, such as Arabic, or when many attachment file types are accepted. Thanks to drachels for the report and the suggested fix (#6).
