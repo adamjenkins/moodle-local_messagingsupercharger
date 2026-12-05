@@ -16,6 +16,7 @@
 
 namespace local_messagingsupercharger;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_messagingsupercharger\hook_callbacks::class)]
 /**
  * Tests for the hook callbacks.
  *
@@ -24,7 +25,6 @@ namespace local_messagingsupercharger;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_messagingsupercharger\hook_callbacks
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(hook_callbacks::class)]
 final class hook_callbacks_test extends \advanced_testcase {
     /**
      * A configuration longer than core's limit for js_call_amd() arguments reaches the page whole,
