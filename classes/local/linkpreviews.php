@@ -426,8 +426,10 @@ class linkpreviews {
     }
 
     /**
-     * May a user see a preview's image? Only if they can see a message that links to its
-     * URL: a member of the conversation who has not deleted the message.
+     * May a user see a preview's image? Only while link previews are on, and only if they
+     * can see a message that links to its URL: a member of the conversation who has not
+     * deleted the message. Which messages link where is kept in the link table (see
+     * link_message()), so this is an indexed lookup.
      *
      * @param int $previewid
      * @param int $userid
@@ -435,34 +437,72 @@ class linkpreviews {
      */
     public static function can_view_preview(int $previewid, int $userid): bool {
         global $DB;
-        $url = $DB->get_field('local_messagingsupercharger_preview', 'url', ['id' => $previewid]);
-        if ($url === false || $userid <= 0) {
+        if ($userid <= 0 || !features::enabled(features::LINKPREVIEWS)) {
             return false;
         }
-        // The URL can appear in message HTML raw or escaped (&amp;, &#039; or &apos;).
-        $needles = array_unique([
-            $url,
-            htmlspecialchars($url, ENT_QUOTES | ENT_HTML401, 'UTF-8', false),
-            htmlspecialchars($url, ENT_QUOTES | ENT_HTML5, 'UTF-8', false),
-        ]);
-        $likes = [];
-        $params = [];
-        foreach (array_values($needles) as $i => $needle) {
-            $likes[] = $DB->sql_like('m.smallmessage', ':url' . $i, true, true);
-            $params['url' . $i] = '%' . $DB->sql_like_escape($needle) . '%';
-        }
-        $like = '(' . implode(' OR ', $likes) . ')';
         $sql = "SELECT 1
-                  FROM {messages} m
+                  FROM {local_messagingsupercharger_preview} p
+                  JOIN {local_messagingsupercharger_plink} pl ON pl.urlhash = p.urlhash
+                  JOIN {messages} m ON m.id = pl.messageid
                   JOIN {message_conversation_members} mcm ON mcm.conversationid = m.conversationid AND mcm.userid = :userid
              LEFT JOIN {message_user_actions} mua
                     ON mua.messageid = m.id AND mua.userid = :userid2 AND mua.action = :deleted
-                 WHERE mua.id IS NULL AND $like";
-        return $DB->record_exists_sql($sql, $params + [
+                 WHERE p.id = :previewid AND mua.id IS NULL";
+        return $DB->record_exists_sql($sql, [
+            'previewid' => $previewid,
             'userid' => $userid,
             'userid2' => $userid,
             'deleted' => \core_message\api::MESSAGE_ACTION_DELETED,
         ]);
+    }
+
+    /**
+     * Record which links a message holds, replacing what was recorded for it before (an
+     * edited message). Called when a message is sent or edited, and when messages are shown
+     * with their previews, so that messages sent by core or before this table existed are
+     * covered too: a preview's image is only ever asked for after its message was shown.
+     *
+     * @param int $messageid
+     * @param string $html The message as stored
+     */
+    public static function link_message(int $messageid, string $html): void {
+        global $DB;
+        $DB->delete_records('local_messagingsupercharger_plink', ['messageid' => $messageid]);
+        foreach (array_unique(array_map('sha1', self::extract_urls($html))) as $hash) {
+            $DB->insert_record('local_messagingsupercharger_plink', (object)['messageid' => $messageid, 'urlhash' => $hash]);
+        }
+    }
+
+    /**
+     * Record the links of messages being shown with previews, where they are not recorded
+     * yet (see link_message()).
+     *
+     * @param \stdClass[] $rows The previews being shown
+     * @param array $byhash URL hash => ids of the messages that link to it
+     */
+    protected static function link_shown(array $rows, array $byhash): void {
+        global $DB;
+        $wanted = [];
+        foreach ($rows as $row) {
+            foreach (array_unique($byhash[$row->urlhash]) as $messageid) {
+                $wanted[$messageid . ':' . $row->urlhash] = ['messageid' => (int)$messageid, 'urlhash' => $row->urlhash];
+            }
+        }
+        if (!$wanted) {
+            return;
+        }
+        $messageids = array_unique(array_column($wanted, 'messageid'));
+        [$insql, $params] = $DB->get_in_or_equal($messageids, SQL_PARAMS_NAMED);
+        foreach ($DB->get_records_select('local_messagingsupercharger_plink', "messageid $insql", $params) as $link) {
+            unset($wanted[$link->messageid . ':' . $link->urlhash]);
+        }
+        foreach ($wanted as $link) {
+            try {
+                $DB->insert_record('local_messagingsupercharger_plink', (object)$link);
+            } catch (\dml_write_exception $e) {
+                continue; // Recorded by a request running at the same time.
+            }
+        }
     }
 
     /**
@@ -488,6 +528,7 @@ class linkpreviews {
         [$insql, $params] = $DB->get_in_or_equal(array_keys($byhash), SQL_PARAMS_NAMED);
         $params['status'] = self::STATUS_OK;
         $rows = $DB->get_records_select('local_messagingsupercharger_preview', "urlhash $insql AND status = :status", $params);
+        self::link_shown($rows, $byhash);
         $result = [];
         $syscontextid = \context_system::instance()->id;
         // All the preview images in one query.

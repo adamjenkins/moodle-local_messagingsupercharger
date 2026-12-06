@@ -298,7 +298,8 @@ class scheduler {
                 );
             } catch (\Throwable $e) {
                 // Nothing was sent: sender::send() only throws before sending.
-                $reason = 'failedcannotsend';
+                $failedfiles = $e instanceof \moodle_exception && $e->errorcode === 'failedattachments';
+                $reason = $failedfiles ? 'failedattachments' : 'failedcannotsend';
             }
             if ($message) {
                 $DB->delete_records('local_messagingsupercharger_sched', ['id' => $row->id]);

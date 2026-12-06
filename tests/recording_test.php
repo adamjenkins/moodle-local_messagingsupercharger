@@ -242,6 +242,64 @@ final class recording_test extends \advanced_testcase {
         $this->assertStringContainsString('msgsc-attachment-file', $notes);
     }
 
+    /**
+     * Recordings in each format, by length in seconds.
+     *
+     * @return array name => [file name, function making the recording from its length]
+     */
+    protected function timed_recordings(): array {
+        return [
+            'webm' => ['voice-note.webm', fn(float $seconds) => media_builder::webm(false, 0, $seconds)],
+            'webm larger than the part read' => ['voice-note.webm',
+                fn(float $seconds) => media_builder::webm(false, 3 * media::SNIFF_BYTES, $seconds)],
+            'video webm' => ['video.webm', fn(float $seconds) => media_builder::webm(true, 0, $seconds)],
+            'mp4' => ['voice-note.m4a', fn(float $seconds) => media_builder::mp4(false, $seconds)],
+            'fragmented mp4' => ['video.mp4', fn(float $seconds) => media_builder::mp4(true, $seconds, true)],
+            'ogg' => ['voice-note.ogg', fn(float $seconds) => media_builder::ogg(false, $seconds)],
+        ];
+    }
+
+    public function test_recordings_longer_than_the_limit_are_refused(): void {
+        // The recorder stops at the limit, but a file can be sent without it: the server reads
+        // the length from the file too.
+        set_config('maxrecordingduration', MINSECS, 'local_messagingsupercharger');
+        // Room for the larger files: the size limit is not what is tested here.
+        set_config('maxrecordingsize', 20 * 1024 * 1024, 'local_messagingsupercharger');
+        foreach ($this->timed_recordings() as $case => [$filename, $make]) {
+            $this->assertNull($this->upload_error($filename, $make(50)), $case);
+            $this->assertSame('recordingtoolong', $this->upload_error($filename, $make(120)), $case);
+        }
+        // At send time as well, for a file that reached the draft area some other way.
+        $draftitemid = file_get_unused_draft_itemid();
+        $this->generator->create_draft_file($this->alice, $draftitemid, 'voice-note.ogg', media_builder::ogg(false, 600));
+        try {
+            sender::send((int)$this->alice->id, (int)$this->conversation->id, '', FORMAT_PLAIN, $draftitemid);
+            $this->fail('A recording over the limit was sent');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('recordingtoolong', $e->errorcode);
+        }
+    }
+
+    public function test_recording_length_is_read_from_the_file(): void {
+        foreach ($this->timed_recordings() as $case => [$filename, $make]) {
+            $path = $this->temp_file($make(75.5));
+            $this->assertEqualsWithDelta(75.5, media::duration_of_path($path, $filename), 0.05, $case);
+        }
+        // A WebM whose only Cluster starts at 0 is that short.
+        $short = $this->temp_file(media_builder::webm(false));
+        $this->assertEqualsWithDelta(0.0, media::duration_of_path($short, 'a.webm'), 0.001);
+        // No length in the file: unknown, and only the size limit applies.
+        $unknown = [
+            'a.m4a' => media_builder::mp4(false),
+            'a.ogg' => media_builder::ogg(false),
+            'a.txt' => 'Not a recording',
+            'a.webm' => 'Not a recording',
+        ];
+        foreach ($unknown as $filename => $content) {
+            $this->assertNull(media::duration_of_path($this->temp_file($content), $filename), $filename);
+        }
+    }
+
     public function test_players_are_removed_with_the_attachment_list(): void {
         $message = $this->send_file('video.webm', media_builder::webm(true));
         $stripped = cleanup::strip_attachments($message->smallmessage);
@@ -254,8 +312,11 @@ final class recording_test extends \advanced_testcase {
         $fs = get_file_storage();
         $record = ['contextid' => \context_system::instance()->id, 'component' => 'local_messagingsupercharger',
             'filearea' => attachments::AREA_ATTACHMENT, 'itemid' => 1, 'filepath' => '/'];
-        $expected = ['a.webm' => true, 'a.ogg' => true, 'a.m4a' => true, 'a.mp4' => true, 'a.mp3' => true,
-            'a.png' => true, 'a.html' => false, 'a.txt' => false, 'a.pdf' => false, 'a.svg' => true];
+        // Only the recorder's formats, whose content is checked, play in the page; other
+        // audio and video files are downloads, like any other attachment.
+        $expected = ['a.webm' => true, 'a.ogg' => true, 'a.oga' => true, 'a.m4a' => true, 'a.mp4' => true,
+            'a.mp3' => false, 'a.wav' => false, 'a.mov' => false, 'a.avi' => false, 'a.png' => true,
+            'a.html' => false, 'a.txt' => false, 'a.pdf' => false, 'a.svg' => true];
         foreach ($expected as $filename => $inline) {
             $file = $fs->create_file_from_string($record + ['filename' => $filename], 'x');
             $this->assertSame($inline, attachments::served_inline($file), $filename);

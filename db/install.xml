@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/messagingsupercharger/db" VERSION="20260930" COMMENT="XMLDB file for Moodle local/messagingsupercharger"
+<XMLDB PATH="local/messagingsupercharger/db" VERSION="20261206" COMMENT="XMLDB file for Moodle local/messagingsupercharger"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -175,6 +175,20 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="urlhash" UNIQUE="true" FIELDS="urlhash"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_messagingsupercharger_plink" COMMENT="Which link preview URLs each message holds, so that access to a preview image is an indexed lookup.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="messageid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="The core message"/>
+        <FIELD NAME="urlhash" TYPE="char" LENGTH="40" NOTNULL="true" SEQUENCE="false" COMMENT="sha1 of the linked URL, as in the preview table"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="messageid" TYPE="foreign" FIELDS="messageid" REFTABLE="messages" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="urlhash-messageid" UNIQUE="true" FIELDS="urlhash, messageid"/>
       </INDEXES>
     </TABLE>
   </TABLES>

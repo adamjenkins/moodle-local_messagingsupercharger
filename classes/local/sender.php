@@ -184,6 +184,15 @@ class sender {
         $hasattachments = $setid !== null || attachments::draft_files($userid, $draftitemid, $filenames)
             || attachments::draft_files($userid, $editordraftitemid);
         self::check($userid, $conversation, $text, $format, $hasattachments, array_keys($mentions));
+        if ($setid !== null) {
+            // A set prepared earlier (a scheduled message): what the author may send can have
+            // changed since, so each file is checked again now.
+            try {
+                attachments::validate_files(attachments::set_files($setid), attachments::rules($conversation, $userid));
+            } catch (\moodle_exception $e) {
+                throw new \moodle_exception('failedattachments', features::COMPONENT, '', null, $e->getMessage());
+            }
+        }
 
         if ($format === (int)FORMAT_MOODLE && !$hasattachments && !$mentions) {
             // Nothing for the plugin to add: send it exactly as core's drawer would.
@@ -230,6 +239,7 @@ class sender {
             }
             if (features::enabled(features::LINKPREVIEWS)) {
                 linkpreviews::queue_for_html($html);
+                linkpreviews::link_message($messageid, $html);
             }
         } catch (\Throwable $e) {
             debugging(

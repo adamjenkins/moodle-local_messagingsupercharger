@@ -37,6 +37,9 @@ class attachments {
     /** @var string File area for link preview images. */
     const AREA_PREVIEW = 'preview';
 
+    /** @var int Seconds a recording may run over the length limit: the recorder's last chunk. */
+    const DURATION_MARGIN = 5;
+
     /** @var int Core's HTML cleaning clamps image width and height attributes to this. */
     const MAX_IMAGE_ATTRIBUTE = 1200;
 
@@ -150,12 +153,27 @@ class attachments {
                     '',
                     (object)['name' => $filename, 'max' => display_size($max)]
                 );
+            } else if (self::too_long($path, $filename)) {
+                $problem = new \moodle_exception(
+                    'recordingtoolong',
+                    features::COMPONENT,
+                    '',
+                    (object)['name' => $filename, 'max' => format_time(features::max_recording_duration())]
+                );
             } else {
                 return;
             }
             if (!$rules['attach']) {
                 throw $problem;
             }
+            // It may still go as an ordinary attachment, if its type and size are allowed for
+            // those; if not, the recording's own problem is the one to report.
+            try {
+                self::validate_file($filename, $filesize);
+            } catch (\moodle_exception $e) {
+                throw $problem;
+            }
+            return;
         }
         if (!$rules['attach']) {
             // What require_enabled() and require_capability() would throw for attachments.
@@ -168,6 +186,21 @@ class attachments {
             );
         }
         self::validate_file($filename, $filesize);
+    }
+
+    /**
+     * Is a recording longer than the limit? The recorder stops at the limit, so a longer file
+     * was not made by it. The length is read from the file where it shows it (see
+     * media::duration_of_path()); a file that does not is held only to the size limit.
+     * A few seconds are allowed over the limit, for the recorder's last chunk.
+     *
+     * @param string $path File on disk
+     * @param string $filename Its name, as uploaded
+     * @return bool
+     */
+    protected static function too_long(string $path, string $filename): bool {
+        $seconds = media::duration_of_path($path, $filename);
+        return $seconds !== null && $seconds > features::max_recording_duration() + self::DURATION_MARGIN;
     }
 
     /**
@@ -605,16 +638,24 @@ class attachments {
     }
 
     /**
-     * May this file be shown in the page rather than downloaded? Images, and audio and
-     * video so that the players in messages can stream them (send_stored_file() answers
-     * range requests). Each is served with its own media type, which no browser runs as a
-     * page; everything else is always a download, so uploaded HTML never runs on the site.
+     * May this file be shown in the page rather than downloaded? Images, and the recorder's
+     * audio and video formats (Ogg, MP4 and WebM), which the players in messages stream
+     * (send_stored_file() answers range requests). Those formats are checked to be the
+     * container they claim when they are uploaded and sent (validate_content()), and each
+     * is served with its own media type, which no browser runs as a page. Everything else,
+     * other audio and video formats included, is always a download, so uploaded HTML never
+     * runs on the site.
      *
      * @param \stored_file $file
      * @return bool
      */
     public static function served_inline(\stored_file $file): bool {
-        return file_mimetype_in_typegroup($file->get_mimetype(), ['web_image', 'web_audio', 'web_video']);
+        $mimetype = $file->get_mimetype();
+        if (file_mimetype_in_typegroup($mimetype, 'web_image')) {
+            return true;
+        }
+        return media::is_recording_name($file->get_filename())
+            && file_mimetype_in_typegroup($mimetype, ['web_audio', 'web_video']);
     }
 
     /**

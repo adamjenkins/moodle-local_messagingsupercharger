@@ -50,6 +50,20 @@ final class scheduler_test extends \advanced_testcase {
     }
 
     /**
+     * Prohibit a plugin capability for Alice.
+     *
+     * @param string $capability Short name, e.g. 'sendattachments'
+     */
+    protected function prohibit(string $capability): void {
+        $roleid = $this->getDataGenerator()->create_role();
+        $syscontext = \context_system::instance();
+        assign_capability('local/messagingsupercharger:' . $capability, CAP_PROHIBIT, $roleid, $syscontext->id, true);
+        role_assign($roleid, $this->alice->id, $syscontext->id);
+        accesslib_clear_all_caches_for_unit_testing();
+        $this->assertFalse(has_capability('local/messagingsupercharger:' . $capability, $syscontext, $this->alice));
+    }
+
+    /**
      * Pretend the scheduled message is due now and run its task.
      *
      * @param int $id
@@ -197,6 +211,31 @@ final class scheduler_test extends \advanced_testcase {
         $message = $DB->get_record('messages', ['id' => $messageid]);
         $this->assertStringContainsString('plan.txt', $message->smallmessage);
         $this->assertTrue($DB->record_exists('local_messagingsupercharger_attach', ['messageid' => $messageid]));
+    }
+
+    public function test_files_are_checked_again_when_the_message_is_sent(): void {
+        global $DB;
+        $this->redirectMessages();
+        $generator = $this->getDataGenerator()->get_plugin_generator('local_messagingsupercharger');
+        $draftitemid = file_get_unused_draft_itemid();
+        $generator->create_draft_file($this->alice, $draftitemid, 'plan.txt');
+        $id = scheduler::schedule(
+            (int)$this->alice->id,
+            (int)$this->conversation->id,
+            'With file',
+            FORMAT_PLAIN,
+            time() + HOURSECS,
+            $draftitemid
+        );
+        // Alice may no longer attach files, only send recordings: the text file must not go.
+        $this->prohibit('sendattachments');
+        $syscontext = \context_system::instance();
+        $this->assertTrue(has_capability('local/messagingsupercharger:sendrecordings', $syscontext, $this->alice));
+        $this->assertNull($this->deliver_now($id));
+        $row = $DB->get_record('local_messagingsupercharger_sched', ['id' => $id], '*', MUST_EXIST);
+        $this->assertEquals(scheduler::STATUS_FAILED, $row->status);
+        $this->assertSame('failedattachments', $row->failreason);
+        $this->assertSame(0, $DB->count_records('messages', ['conversationid' => $this->conversation->id]));
     }
 
     public function test_time_must_be_in_the_future(): void {

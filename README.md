@@ -72,7 +72,9 @@ Site administration > Plugins > Local plugins > Messaging Supercharger:
   allowed file types.
 - Recordings: whether video is allowed as well as audio, the maximum length (default 3
   minutes) and the maximum size (default 20 MB, never above the site limit). Recordings
-  are accepted even when audio and video are not among the allowed attachment types.
+  are accepted even when audio and video are not among the allowed attachment types. The
+  length is applied by the recorder and checked again by the server, which reads it from
+  the file; a file that does not show its length is held to the size limit.
 - Edit window (default 15 minutes; 0 = no limit), email delay (default 2 minutes; 0 = let
   Moodle send immediately), and whether to skip the email if the message was read.
 - Attachment storage per user (default 100 MB; unlimited is allowed) and how long
@@ -116,8 +118,9 @@ messages are checked again when they are sent.
 
 - Attachments are stored by the plugin in the system context and served only to members
   of the conversation the message belongs to (and to the uploader). Anything that is not
-  an image, audio or video is always sent as a download; audio and video are served with
-  their media type so the players can stream them.
+  an image or a recording is always sent as a download. Recordings (Ogg, MP4 and WebM,
+  whose content is checked) are served with their media type so the players can stream
+  them; other audio and video formats are downloads.
 - Every upload is checked on the server, whatever the browser did: allowed type and size,
   number of files, Moodle's own limit on how fast drafts may be created, and the person's
   storage quota. Then its contents are checked: programs, installers and scripts are
@@ -132,7 +135,8 @@ messages are checked again when they are sent.
   other uploads, with the same logging, notifications and quarantine. The plugin has no
   scanner of its own; with no antivirus plugin enabled, nothing is scanned.
 - Files are checked again when the message is sent, so a file placed in the draft area some
-  other way is refused too.
+  other way is refused too. A scheduled message's files are checked once more when it
+  goes, against what its author may send then.
 - Retention: when "Keep attachments for" is set, an hourly task deletes the attachments
   and embedded images of older messages. The message itself stays, with its text, and says
   that its attachments have expired.
@@ -152,8 +156,9 @@ messages are checked again when they are sent.
   the attachments without the files. Pins they made are kept for the conversation without
   their name.
 - Link previews are kept once fetched (one per address), because they are only ever
-  fetched when a message is sent. Preview images are shown only to people who can see a
-  message containing the link.
+  fetched when a message is sent. Preview images are shown only while link previews are
+  on, and only to people who can see a message containing the link (looked up in a table
+  of which links each message holds).
 
 ## The Moodle app and other clients
 

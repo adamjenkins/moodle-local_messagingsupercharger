@@ -47,5 +47,22 @@ function xmldb_local_messagingsupercharger_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026093002, 'local', 'messagingsupercharger');
     }
 
+    if ($oldversion < 2026120601) {
+        // Which link preview URLs each message holds: preview images are checked against it
+        // instead of searching message text. Existing messages are added when they are next
+        // shown with their previews, before their images can be asked for.
+        $table = new xmldb_table('local_messagingsupercharger_plink');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('messageid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('urlhash', XMLDB_TYPE_CHAR, '40', null, XMLDB_NOTNULL, null, null);
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('messageid', XMLDB_KEY_FOREIGN, ['messageid'], 'messages', ['id']);
+        $table->add_index('urlhash-messageid', XMLDB_INDEX_UNIQUE, ['urlhash', 'messageid']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+        upgrade_plugin_savepoint(true, 2026120601, 'local', 'messagingsupercharger');
+    }
+
     return true;
 }

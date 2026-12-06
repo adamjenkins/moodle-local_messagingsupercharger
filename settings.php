@@ -52,12 +52,23 @@ if ($hassiteconfig) {
             get_string('attachmentsheading', $plugin),
             ''
         ));
+        // The size choices stop at the site's upload limit. A default must be one of them, or
+        // it can never be saved and the setting stays "new" on every upgrade: on a site whose
+        // limit is lower, the largest choice under the wanted size is the default.
+        $sizechoices = get_max_upload_sizes($CFG->maxbytes ?? 0);
+        $sizedefault = function (int $wanted) use ($sizechoices): int {
+            if (array_key_exists($wanted, $sizechoices)) {
+                return $wanted;
+            }
+            $smaller = array_filter(array_keys($sizechoices), fn($size) => $size > 0 && $size < $wanted);
+            return $smaller ? (int)max($smaller) : 0;
+        };
         $settings->add(new admin_setting_configselect(
             "{$plugin}/maxattachmentsize",
             get_string('maxattachmentsize', $plugin),
             get_string('maxattachmentsize_desc', $plugin),
-            5 * 1024 * 1024,
-            get_max_upload_sizes($CFG->maxbytes ?? 0)
+            $sizedefault(5 * 1024 * 1024),
+            $sizechoices
         ));
         $settings->add(new admin_setting_configtext(
             "{$plugin}/maxattachments",
@@ -116,8 +127,8 @@ if ($hassiteconfig) {
             "{$plugin}/maxrecordingsize",
             get_string('maxrecordingsize', $plugin),
             get_string('maxrecordingsize_desc', $plugin),
-            20 * 1024 * 1024,
-            get_max_upload_sizes($CFG->maxbytes ?? 0)
+            $sizedefault(20 * 1024 * 1024),
+            $sizechoices
         ));
 
         // Editing and email.

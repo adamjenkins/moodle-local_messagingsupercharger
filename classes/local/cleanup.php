@@ -32,6 +32,7 @@ class cleanup {
         'local_messagingsupercharger_revision',
         'local_messagingsupercharger_pin',
         'local_messagingsupercharger_emailq',
+        'local_messagingsupercharger_plink',
     ];
 
     /** @var int Unsent attachment sets older than this are abandoned uploads. */

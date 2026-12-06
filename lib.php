@@ -32,8 +32,9 @@ use local_messagingsupercharger\local\emailhold;
  * Serve plugin files.
  *
  * Attachments and embedded images are served only to members of the conversation the
- * message belongs to (and to the uploader). Anything that is not an image, audio or
- * video is always sent as a download so that uploaded HTML can never run on the site's origin. This
+ * message belongs to (and to the uploader). Anything that is not an image or a recording
+ * (attachments::served_inline()) is always sent as a download so that uploaded HTML can never run
+ * on the site's origin. This
  * check uses only the logged-in user, never session-only state, because the Moodle app
  * fetches these files through tokenpluginfile.php.
  *

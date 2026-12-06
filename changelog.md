@@ -19,17 +19,37 @@ All notable changes to this plugin are documented here, newest first, in the
   size" (20 MB). Recordings are accepted even when audio and video are not among the
   allowed attachment types; only the recorder's formats are, and only when the content is
   that container.
-- Audio and video attachments get a player in the conversation (`<audio>`/`<video>` with
+- Ogg, MP4 and WebM attachments get a player in the conversation (`<audio>`/`<video>` with
   the class `nomediaplugin`, so core's media filter leaves them alone), with a download
   link under it. Whether a WebM or MP4 file is audio or video is read from its track
   headers (`classes/local/media.php`, adapted from local_textless_forum), so a voice note
   recorded as WebM in Chrome plays as audio.
 
+- The server checks the maximum recording length too, reading the length from the file
+  (WebM: the last Cluster; MP4: the movie header or the last fragment; Ogg: the last
+  granule position). A file that does not show its length is held to the size limit.
+
 ### Changed
 
-- Audio and video files are served inline, with their media type, so the players can
-  stream them. Everything else except images is still always a download.
+- Ogg, MP4 and WebM files are served inline, with their media type, so the players can
+  stream them (their content is checked when they are uploaded and sent). Everything else
+  except images, other audio and video formats included, is still always a download.
 - Ogg, MP4 and WebM attachments must really be the container their extension names.
+- A scheduled message's files are checked again, one by one, when it is sent, against
+  what its author may send then; if one may no longer go, the message is not sent and
+  says why.
+
+### Fixed
+
+- On a site whose upload limit is below 5 MB (attachments) or 20 MB (recordings), the size
+  settings' defaults were not among their choices, so they could never be saved and showed
+  as new settings after every upgrade. The default is now the largest size the site
+  allows, up to those sizes.
+- Link preview images could still be fetched with link previews switched off, and each
+  request for one searched the text of the requester's messages with an unindexed `LIKE`.
+  Access now needs link previews on and is checked in a new table recording which links
+  each message holds (`local_messagingsupercharger_plink`), filled when messages are sent,
+  edited and shown.
 
 ## [0.1.6] - 2026-12-05
 

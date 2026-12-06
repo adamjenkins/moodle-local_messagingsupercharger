@@ -124,6 +124,7 @@ final class linkpreviews_test extends \advanced_testcase {
         require_once($CFG->dirroot . '/message/lib.php');
         $this->resetAfterTest();
         set_config('emaildelay', 0, 'local_messagingsupercharger');
+        set_config('enablelinkpreviews', 1, 'local_messagingsupercharger');
         $this->redirectMessages();
         $ann = $this->getDataGenerator()->create_user();
         $ben = $this->getDataGenerator()->create_user();
@@ -137,9 +138,13 @@ final class linkpreviews_test extends \advanced_testcase {
             'See https://example.com/a?b=1&c=2',
             FORMAT_PLAIN
         );
-        $previewid = $DB->insert_record('local_messagingsupercharger_preview', (object)['urlhash' => sha1('x'),
-            'url' => 'https://example.com/a?b=1&c=2', 'status' => linkpreviews::STATUS_OK, 'hasimage' => 1,
-            'timefetched' => time()]);
+        $previewid = (int)$DB->get_field(
+            'local_messagingsupercharger_preview',
+            'id',
+            ['urlhash' => sha1('https://example.com/a?b=1&c=2')],
+            MUST_EXIST
+        );
+        $DB->set_field('local_messagingsupercharger_preview', 'status', linkpreviews::STATUS_OK, ['id' => $previewid]);
         $this->assertTrue(linkpreviews::can_view_preview($previewid, (int)$ann->id));
         $this->assertTrue(linkpreviews::can_view_preview($previewid, (int)$ben->id));
         $this->assertFalse(linkpreviews::can_view_preview($previewid, (int)$cat->id));
@@ -147,17 +152,57 @@ final class linkpreviews_test extends \advanced_testcase {
         $this->assertFalse(linkpreviews::can_view_preview($previewid, (int)$ben->id));
         $this->assertFalse(linkpreviews::can_view_preview($previewid + 1000, (int)$ann->id));
 
-        // A message written with a raw & in its link (core-sent or from another client).
-        \core_message\api::send_message_to_conversation(
+        // A message written with a raw & in its link (core-sent or from another client): its
+        // preview image is reachable once the message has been shown with its preview.
+        $html = '<a href="https://example.com/x?y=1&z=2">link</a>';
+        $raw = \core_message\api::send_message_to_conversation((int)$ann->id, (int)$conversation->id, $html, FORMAT_HTML);
+        $rawurl = 'https://example.com/x?y=1&z=2';
+        $rawid = $DB->insert_record('local_messagingsupercharger_preview', (object)['urlhash' => sha1($rawurl),
+            'url' => $rawurl, 'status' => linkpreviews::STATUS_OK, 'hasimage' => 1,
+            'timefetched' => time()]);
+        $this->assertCount(1, linkpreviews::for_messages([(int)$raw->id => $html])[(int)$raw->id]);
+        $this->assertTrue(linkpreviews::can_view_preview($rawid, (int)$ann->id));
+        $this->assertTrue(linkpreviews::can_view_preview($rawid, (int)$ben->id));
+        $this->assertFalse(linkpreviews::can_view_preview($rawid, (int)$cat->id));
+
+        // Editing the link out of a message takes its preview image away from it.
+        $second = local\sender::send(
             (int)$ann->id,
             (int)$conversation->id,
-            '<a href="https://example.com/x?y=1&z=2">link</a>',
-            FORMAT_HTML
+            'Again https://example.com/a?b=1&c=2',
+            FORMAT_PLAIN
         );
-        $rawid = $DB->insert_record('local_messagingsupercharger_preview', (object)['urlhash' => sha1('y'),
-            'url' => 'https://example.com/x?y=1&z=2', 'status' => linkpreviews::STATUS_OK, 'hasimage' => 1,
-            'timefetched' => time()]);
-        $this->assertTrue(linkpreviews::can_view_preview($rawid, (int)$ann->id));
+        $this->assertTrue(linkpreviews::can_view_preview($previewid, (int)$ben->id));
+        local\editing::edit((int)$second->id, (int)$ann->id, 'No link now');
+        // Ben deleted the first message, so no message he can see links there any more.
+        $this->assertFalse(linkpreviews::can_view_preview($previewid, (int)$ben->id));
+    }
+
+    public function test_preview_images_need_link_previews_on(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/message/lib.php');
+        $this->resetAfterTest();
+        set_config('emaildelay', 0, 'local_messagingsupercharger');
+        set_config('enablelinkpreviews', 1, 'local_messagingsupercharger');
+        $this->redirectMessages();
+        $ann = $this->getDataGenerator()->create_user();
+        $ben = $this->getDataGenerator()->create_user();
+        $conversation = $this->getDataGenerator()->get_plugin_generator('local_messagingsupercharger')
+            ->create_individual_conversation($ann, $ben);
+        $this->setUser($ann);
+        local\sender::send((int)$ann->id, (int)$conversation->id, 'See https://example.com/page', FORMAT_PLAIN);
+        $previewid = (int)$DB->get_field(
+            'local_messagingsupercharger_preview',
+            'id',
+            ['urlhash' => sha1('https://example.com/page')],
+            MUST_EXIST
+        );
+        $DB->set_field('local_messagingsupercharger_preview', 'status', linkpreviews::STATUS_OK, ['id' => $previewid]);
+        $this->assertTrue(linkpreviews::can_view_preview($previewid, (int)$ben->id));
+
+        // Switched off, previews are not shown, and their images are not served either.
+        set_config('enablelinkpreviews', 0, 'local_messagingsupercharger');
+        $this->assertFalse(linkpreviews::can_view_preview($previewid, (int)$ben->id));
     }
 
     public function test_previews_off_by_default_and_not_queued(): void {

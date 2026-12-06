@@ -40,4 +40,29 @@ final class settings_test extends \advanced_testcase {
         $this->assertStringContainsString('id_s_local_messagingsupercharger_emaildelay', $html);
         $this->assertStringNotContainsString('[[', $html);
     }
+
+    public function test_size_defaults_are_among_the_choices(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        // A site whose upload limit is below the plugin's preferred defaults (5 MB for
+        // attachments, 20 MB for recordings). A default that is not one of the choices can
+        // never be saved, so the setting would stay "new" on every upgrade and on the
+        // notifications page.
+        $CFG->maxbytes = 1048576;
+        $page = admin_get_root(true, true)->locate('local_messagingsupercharger');
+        $checked = 0;
+        foreach ($page->settings as $setting) {
+            if (in_array($setting->name, ['maxattachmentsize', 'maxrecordingsize'], true)) {
+                $setting->load_choices();
+                $this->assertArrayHasKey($setting->get_defaultsetting(), $setting->choices, $setting->name);
+                $this->assertLessThanOrEqual(1048576, $setting->get_defaultsetting(), $setting->name);
+                $this->assertSame('', $setting->write_setting($setting->get_defaultsetting()), $setting->name);
+                $this->assertEquals($setting->get_defaultsetting(), get_config('local_messagingsupercharger', $setting->name));
+                $checked++;
+            }
+        }
+        $this->assertSame(2, $checked);
+    }
 }

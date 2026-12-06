@@ -181,6 +181,8 @@ class editing {
         ]);
         $DB->update_record('local_messagingsupercharger_meta', (object)['id' => $meta->id, 'body' => $text, 'timeedited' => $now]);
         $DB->update_record('messages', (object)(['id' => $message->id] + $update));
+        // The preview images this message gives access to follow its new links.
+        linkpreviews::link_message((int)$message->id, (string)$update['smallmessage']);
         $transaction->allow_commit();
 
         // The plugin's own search reads the messages table, so it finds the new text at
