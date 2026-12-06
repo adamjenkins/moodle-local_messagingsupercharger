@@ -87,6 +87,7 @@ class hook_callbacks {
             'maxrecordingsize' => features::max_recording_size(),
             'maxrecordingsizetext' => display_size(features::max_recording_size()),
             'maxrecordingduration' => features::max_recording_duration(),
+            'showdownloadlinks' => features::show_download_links(),
             'editwindow' => features::edit_window(),
             'pollinterval' => features::poll_interval(),
             'reactions' => reactions::for_js(),

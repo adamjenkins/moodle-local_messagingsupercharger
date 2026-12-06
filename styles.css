@@ -261,6 +261,12 @@
     max-width: 100%;
 }
 
+/* "Show download links in messages" off: the player only (the link stays in the message for email). */
+.msgsc-hide-download-links .msgsc-attachment-audio > .msgsc-attachment-file,
+.msgsc-hide-download-links .msgsc-attachment-video > .msgsc-attachment-file {
+    display: none;
+}
+
 .msgsc-attachment-audio audio {
     width: 16rem;
     max-width: 100%;

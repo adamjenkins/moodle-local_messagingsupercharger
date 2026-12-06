@@ -207,6 +207,17 @@ class features {
     }
 
     /**
+     * Show a download link under the audio and video players in conversations? The link is
+     * always in the message (emails and apps that cannot play the file need it); this only
+     * decides whether the page shows it. Off unless the admin turns it on.
+     *
+     * @return bool
+     */
+    public static function show_download_links(): bool {
+        return !empty(get_config(self::COMPONENT, 'showdownloadlinks'));
+    }
+
+    /**
      * Longest recording the recorder makes, in seconds.
      *
      * @return int

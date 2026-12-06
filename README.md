@@ -7,7 +7,8 @@ without changing core:
   anywhere on the conversation, or by pasting an image. Uploads start at once, show
   progress, and report size and type limits clearly. Attached images are shown as wide as
   the panel allows (never larger than their real size); clicking one opens a full-size
-  viewer. Audio and video files get a player in the conversation, with a download link.
+  viewer. Audio and video files get a player in the conversation (a download link under it
+  is a setting, off by default).
 - **Voice notes and videos.** Record with the microphone or camera buttons next to the
   paper clip: a timer, Stop and Cancel while recording, an automatic stop at the maximum
   length, and the clip to listen to or watch before sending it. It is sent like an
@@ -75,6 +76,10 @@ Site administration > Plugins > Local plugins > Messaging Supercharger:
   are accepted even when audio and video are not among the allowed attachment types. The
   length is applied by the recorder and checked again by the server, which reads it from
   the file; a file that does not show its length is held to the size limit.
+- Show download links in messages (off by default): a link to download the file under
+  each audio and video player. The link is always in the message itself, so emails of the
+  message keep it (email cannot play the file); the setting decides whether the page
+  shows it.
 - Edit window (default 15 minutes; 0 = no limit), email delay (default 2 minutes; 0 = let
   Moodle send immediately), and whether to skip the email if the message was read.
 - Attachment storage per user (default 100 MB; unlimited is allowed) and how long

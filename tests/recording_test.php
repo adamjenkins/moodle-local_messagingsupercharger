@@ -300,6 +300,22 @@ final class recording_test extends \advanced_testcase {
         }
     }
 
+    public function test_download_links_are_shown_only_when_the_site_wants_them(): void {
+        // Off by default: the page is told to hide the link under each player.
+        $this->assertFalse(hook_callbacks::js_config()['showdownloadlinks']);
+        set_config('showdownloadlinks', 1, 'local_messagingsupercharger');
+        $this->assertTrue(hook_callbacks::js_config()['showdownloadlinks']);
+        set_config('showdownloadlinks', 0, 'local_messagingsupercharger');
+        $this->assertFalse(hook_callbacks::js_config()['showdownloadlinks']);
+        // The message keeps the link either way, for email and apps that cannot play the file.
+        $message = $this->send_file('voice-note.webm', media_builder::webm(false));
+        $this->assertMatchesRegularExpression(
+            '~<span class="msgsc-attachment msgsc-attachment-audio"><audio [^>]+></audio> '
+                . '<a [^>]*class="msgsc-attachment-file nomediaplugin"[^>]*>voice-note\.webm~',
+            $message->smallmessage
+        );
+    }
+
     public function test_players_are_removed_with_the_attachment_list(): void {
         $message = $this->send_file('video.webm', media_builder::webm(true));
         $stripped = cleanup::strip_attachments($message->smallmessage);

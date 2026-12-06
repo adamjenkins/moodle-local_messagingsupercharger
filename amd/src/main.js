@@ -26,7 +26,7 @@ import Selectors from 'local_messagingsupercharger/selectors';
 import * as DrawerGuard from 'local_messagingsupercharger/drawer_guard';
 import * as Interceptor from 'local_messagingsupercharger/send_interceptor';
 import Controller from 'local_messagingsupercharger/controller';
-import {load} from 'local_messagingsupercharger/state';
+import {config, load} from 'local_messagingsupercharger/state';
 
 const controllers = new WeakMap();
 
@@ -52,6 +52,9 @@ export const init = async() => {
             throw new Error('The Messaging Supercharger configuration is missing from the page');
         }
         await load(JSON.parse(configelement.textContent));
+        // Messages keep a download link under each audio and video player (for email and
+        // apps that cannot play them); on the page it shows only if the site wants it.
+        document.body.classList.toggle('msgsc-hide-download-links', !config().showdownloadlinks);
         Interceptor.install();
         DrawerGuard.install();
         attach();

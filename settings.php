@@ -116,6 +116,12 @@ if ($hassiteconfig) {
             get_string('recordingvideo_desc', $plugin),
             1
         ));
+        $settings->add(new admin_setting_configcheckbox(
+            "{$plugin}/showdownloadlinks",
+            get_string('showdownloadlinks', $plugin),
+            get_string('showdownloadlinks_desc', $plugin),
+            0
+        ));
         $settings->add(new admin_setting_configduration(
             "{$plugin}/maxrecordingduration",
             get_string('maxrecordingduration', $plugin),

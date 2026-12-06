@@ -15,13 +15,16 @@ All notable changes to this plugin are documented here, newest first, in the
   quota, content check and antivirus (#7, proposed by luvared, with the use case of a
   language teacher sending pronunciation notes; thanks).
 - Capability `local/messagingsupercharger:sendrecordings` (default: authenticated user).
+- Setting "Show download links in messages" (off by default): whether the page shows the
+  download link under each audio and video player. The link stays in the message, so
+  emails of it keep the link, since email cannot play the file.
 - Settings "Allow video", "Maximum recording length" (3 minutes) and "Maximum recording
   size" (20 MB). Recordings are accepted even when audio and video are not among the
   allowed attachment types; only the recorder's formats are, and only when the content is
   that container.
 - Ogg, MP4 and WebM attachments get a player in the conversation (`<audio>`/`<video>` with
-  the class `nomediaplugin`, so core's media filter leaves them alone), with a download
-  link under it. Whether a WebM or MP4 file is audio or video is read from its track
+  the class `nomediaplugin`, so core's media filter leaves them alone), and a download
+  link under it that the page shows only if the setting above is on. Whether a WebM or MP4 file is audio or video is read from its track
   headers (`classes/local/media.php`, adapted from local_textless_forum), so a voice note
   recorded as WebM in Chrome plays as audio.
 
