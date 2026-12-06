@@ -32,7 +32,6 @@ require(__DIR__ . '/../../config.php');
 
 use local_messagingsupercharger\local\attachments;
 use local_messagingsupercharger\local\conversations;
-use local_messagingsupercharger\local\features;
 
 $conversationid = required_param('conversationid', PARAM_INT);
 $draftitemid = required_param('draftitemid', PARAM_INT);
@@ -47,10 +46,11 @@ try {
     if (isguestuser()) {
         throw new moodle_exception('noguest');
     }
-    features::require_enabled(features::ATTACHMENTS);
     $conversation = conversations::get($conversationid);
     conversations::require_can_send((int)$USER->id, (int)$conversation->id);
-    conversations::require_capability('sendattachments', $conversation, (int)$USER->id);
+    // Attachments, recordings or both, as the user may send them in this conversation.
+    $rules = attachments::rules($conversation, (int)$USER->id);
+    attachments::require_can_send_files($rules, $conversation, (int)$USER->id);
     // The browser picks the draft item id (see amd/src/composer.js), so that uploads can
     // start inside the drop or paste event. Draft areas belong to the uploader's own user
     // context, so any id only ever reaches the uploader's own files.
@@ -68,9 +68,9 @@ try {
     if ($filename === '') {
         $filename = 'file';
     }
-    // Name, size, count, core's upload rate limit, quota, contents and antivirus
+    // Name, size (as an attachment or a recording), count, core's upload rate limit, quota, contents and antivirus
     // (core's antivirus manager, which deletes an infected upload).
-    attachments::check_upload($upload['tmp_name'], $filename, (int)$USER->id, $draftitemid);
+    attachments::check_upload($upload['tmp_name'], $filename, (int)$USER->id, $draftitemid, $rules);
     // Pasted images arrive as "image.png" every time; keep names unique in the area.
     $usercontext = context_user::instance($USER->id);
     $fs = get_file_storage();

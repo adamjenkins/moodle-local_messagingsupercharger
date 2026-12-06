@@ -82,6 +82,8 @@ class get_conversation_extras extends external_api {
                 'canpin' => new external_value(PARAM_BOOL, 'Can pin'),
                 'canreact' => new external_value(PARAM_BOOL, 'Can react'),
                 'cansendattachments' => new external_value(PARAM_BOOL, 'Can attach files'),
+                'cansendrecordings' => new external_value(PARAM_BOOL, 'Can send audio recordings'),
+                'canrecordvideo' => new external_value(PARAM_BOOL, 'Can send video recordings'),
                 'canuserichtext' => new external_value(PARAM_BOOL, 'Can use the rich text editor'),
                 'canmention' => new external_value(PARAM_BOOL, 'Can mention'),
                 'canschedule' => new external_value(PARAM_BOOL, 'Can schedule'),

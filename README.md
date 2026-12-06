@@ -7,7 +7,13 @@ without changing core:
   anywhere on the conversation, or by pasting an image. Uploads start at once, show
   progress, and report size and type limits clearly. Attached images are shown as wide as
   the panel allows (never larger than their real size); clicking one opens a full-size
-  viewer.
+  viewer. Audio and video files get a player in the conversation, with a download link.
+- **Voice notes and videos.** Record with the microphone or camera buttons next to the
+  paper clip: a timer, Stop and Cancel while recording, an automatic stop at the maximum
+  length, and the clip to listen to or watch before sending it. It is sent like an
+  attachment and played in the conversation. Recording uses the browser's own recorder
+  (MP4 in Safari and newer Chrome, Ogg or WebM elsewhere), so it needs a secure (HTTPS)
+  site; it is web only, while the Moodle app and email show the player or a download link.
 - **Rich text.** Write a formatted message, with attachments and embedded images, in the
   full editor. What you had typed in the drawer is carried over.
 - **Mentions.** Type `@` in a group conversation to pick a member (keyboard or mouse). The
@@ -64,6 +70,9 @@ Site administration > Plugins > Local plugins > Messaging Supercharger:
 - Turn each feature on or off.
 - Maximum attachment size (never above the site limit), maximum number of attachments,
   allowed file types.
+- Recordings: whether video is allowed as well as audio, the maximum length (default 3
+  minutes) and the maximum size (default 20 MB, never above the site limit). Recordings
+  are accepted even when audio and video are not among the allowed attachment types.
 - Edit window (default 15 minutes; 0 = no limit), email delay (default 2 minutes; 0 = let
   Moodle send immediately), and whether to skip the email if the message was read.
 - Attachment storage per user (default 100 MB; unlimited is allowed) and how long
@@ -79,6 +88,7 @@ conversation, the system otherwise, so they can be overridden per course.
 | Capability | Default |
 |---|---|
 | `local/messagingsupercharger:sendattachments` | Authenticated user |
+| `local/messagingsupercharger:sendrecordings` | Authenticated user |
 | `local/messagingsupercharger:userichtext` | Authenticated user |
 | `local/messagingsupercharger:mention` | Authenticated user |
 | `local/messagingsupercharger:react` | Authenticated user |
@@ -86,6 +96,9 @@ conversation, the system otherwise, so they can be overridden per course.
 | `local/messagingsupercharger:deleteownmessageforall` | Authenticated user |
 | `local/messagingsupercharger:pinmessage` | Teacher, non-editing teacher, manager |
 | `local/messagingsupercharger:schedulesend` | Authenticated user |
+
+`sendrecordings` lets a site allow voice notes and videos without allowing other files,
+or the other way round.
 
 Pinning: in a one-to-one conversation either person may pin; in a group conversation only
 people with `pinmessage` in the course may, because a pin is shown to the whole group.
@@ -103,12 +116,15 @@ messages are checked again when they are sent.
 
 - Attachments are stored by the plugin in the system context and served only to members
   of the conversation the message belongs to (and to the uploader). Anything that is not
-  an image is always sent as a download.
+  an image, audio or video is always sent as a download; audio and video are served with
+  their media type so the players can stream them.
 - Every upload is checked on the server, whatever the browser did: allowed type and size,
   number of files, Moodle's own limit on how fast drafts may be created, and the person's
   storage quota. Then its contents are checked: programs, installers and scripts are
-  refused whatever they are called, and images, PDFs and plain text must really be what
-  their extension says (an `.exe` renamed `.pdf` is refused). Other types, such as office
+  refused whatever they are called, and images, recordings and other Ogg, MP4 and WebM
+  files, PDFs and plain text must really be what their extension says (an `.exe` renamed
+  `.pdf` is refused). A recording counts as video only if it has a video track, read
+  from the file itself, so a voice note recorded as WebM is played as audio. Other types, such as office
   documents and archives, cannot be told apart reliably by content, so for those the
   protection is the site's antivirus.
 - Uploads are scanned by the site's antivirus plugins through Moodle's own antivirus

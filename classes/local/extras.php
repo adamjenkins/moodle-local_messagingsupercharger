@@ -101,6 +101,7 @@ class extras {
         }, $messages));
         $seenby = self::seen_by($conversation, $messages, $viewerid);
         $canpin = pins::can_pin($conversation, $viewerid);
+        $rules = attachments::rules($conversation, $viewerid);
 
         $out = [];
         foreach ($messages as $id => $message) {
@@ -133,6 +134,8 @@ class extras {
                 'canreact' => reactions::can_react($conversation, $viewerid),
                 'cansendattachments' => features::enabled(features::ATTACHMENTS)
                     && conversations::has_capability('sendattachments', $conversation, $viewerid),
+                'cansendrecordings' => $rules['record'],
+                'canrecordvideo' => $rules['video'],
                 'canuserichtext' => features::enabled(features::RICHTEXT)
                     && conversations::has_capability('userichtext', $conversation, $viewerid),
                 'canmention' => features::enabled(features::MENTIONS)

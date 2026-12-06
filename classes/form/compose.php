@@ -92,12 +92,22 @@ class compose extends \core_form\dynamic_form {
         );
         $mform->setType('message', PARAM_RAW);
 
-        if (features::enabled(features::ATTACHMENTS)) {
+        $recording = features::enabled(features::RECORDING);
+        if (features::enabled(features::ATTACHMENTS) || $recording) {
+            // Recordings made in the send area travel in the same draft area as attachments,
+            // so they are listed here too. Each file is checked against what this user may
+            // send when the message goes.
+            $types = features::attachment_types();
+            $maxbytes = features::max_attachment_size();
+            if ($recording) {
+                $types = array_merge($types, array_map(fn($ext) => '.' . $ext, features::RECORDING_EXTENSIONS));
+                $maxbytes = max($maxbytes, features::max_recording_size());
+            }
             $mform->addElement('filemanager', 'attachments', get_string('attachments', 'local_messagingsupercharger'), null, [
                 'subdirs' => 0,
-                'maxbytes' => features::max_attachment_size(),
+                'maxbytes' => $maxbytes,
                 'maxfiles' => features::max_attachments(),
-                'accepted_types' => features::attachment_types(),
+                'accepted_types' => $types,
                 'return_types' => FILE_INTERNAL,
             ]);
         }

@@ -14,8 +14,8 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * The send area: attachments (button, drag and drop, paste), the rich-text editor and
- * scheduled send.
+ * The send area: attachments (button, drag and drop, paste), voice notes and videos,
+ * the rich-text editor and scheduled send.
  *
  * @module     local_messagingsupercharger/composer
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
@@ -31,6 +31,8 @@ import * as Repository from 'local_messagingsupercharger/repository';
 import * as Interceptor from 'local_messagingsupercharger/send_interceptor';
 import {config, enabled, str} from 'local_messagingsupercharger/state';
 import {el, button, icon, uniqueId} from 'local_messagingsupercharger/dom';
+import Recorder from 'local_messagingsupercharger/recorder';
+import {fixDuration} from 'local_messagingsupercharger/media';
 
 const FORMAT_HTML = 1;
 const FORMAT_PLAIN = 2;
@@ -52,6 +54,12 @@ export default class Composer {
         this.dragDepth = 0;
         this.draftitemid = 0;
         this.lastRegistered = 0;
+        this.recorder = new Recorder((file, kind) => this.addFiles([file], kind), (message, error) => {
+            this.announce(message);
+            if (error) {
+                addToast(message, {type: 'danger'});
+            }
+        });
         this.listen();
     }
 
@@ -94,6 +102,16 @@ export default class Composer {
         attach.appendChild(icon('fa fa-paperclip'));
         attach.addEventListener('click', () => this.fileInput.click());
 
+        const recordAudio = button('', {className: 'btn btn-link btn-sm msgsc-record-audio',
+            'data-msgsc': 'record-audio', 'aria-label': str('recordaudio'), title: str('recordaudio'), hidden: true});
+        recordAudio.appendChild(icon('fa fa-microphone'));
+        recordAudio.addEventListener('click', () => this.recorder.start('audio'));
+
+        const recordVideo = button('', {className: 'btn btn-link btn-sm msgsc-record-video',
+            'data-msgsc': 'record-video', 'aria-label': str('recordvideo'), title: str('recordvideo'), hidden: true});
+        recordVideo.appendChild(icon('fa fa-video'));
+        recordVideo.addEventListener('click', () => this.recorder.start('video'));
+
         const rich = button('', {className: 'btn btn-link btn-sm msgsc-rich', 'data-msgsc': 'rich',
             'aria-label': str('richeditor'), title: str('richeditor'), hidden: true});
         rich.appendChild(icon('fa fa-font'));
@@ -105,11 +123,12 @@ export default class Composer {
         schedule.addEventListener('click', () => this.openSchedule());
 
         this.toolbar = el('div', {className: 'msgsc-toolbar d-flex align-items-center', role: 'toolbar',
-            'aria-label': str('messageactions')}, [attach, rich, schedule]);
+            'aria-label': str('messageactions')}, [attach, recordAudio, recordVideo, rich, schedule]);
         const body = this.root.querySelector(Selectors.BODY_CONTAINER + ' ' + Selectors.VIEW_CONVERSATION);
         if (body && !body.querySelector('.msgsc-drop-hint')) {
             body.appendChild(el('div', {className: 'msgsc-drop-hint', 'aria-hidden': 'true', text: str('dropfiles')}));
         }
+        content.insertBefore(this.recorder.build(), content.firstChild);
         content.insertBefore(this.fileInput, content.firstChild);
         content.insertBefore(this.live, content.firstChild);
         content.insertBefore(this.pendingList, content.firstChild);
@@ -136,6 +155,12 @@ export default class Composer {
         const p = permissions || {};
         const send = !!p.cansend;
         show('attach', send && enabled('attachments') && !!p.cansendattachments);
+        const record = send && enabled('recording') && !!p.cansendrecordings && Recorder.supported();
+        show('record-audio', record);
+        show('record-video', record && !!p.canrecordvideo);
+        if (!record && this.recorder.busy()) {
+            this.recorder.cancel(true);
+        }
         show('rich', send && enabled('richtext') && !!p.canuserichtext);
         show('schedule', send && enabled('scheduling') && !!p.canschedule);
     }
@@ -151,9 +176,20 @@ export default class Composer {
     }
 
     /**
+     * Can recordings be sent in the current conversation?
+     *
+     * @returns {Boolean}
+     */
+    canRecord() {
+        const p = this.permissions || {};
+        return !!(this.controller.conversationId && enabled('recording') && p.cansend && p.cansendrecordings);
+    }
+
+    /**
      * Forget pending files and extras (the conversation changed).
      */
     reset() {
+        this.recorder.cancel(false);
         this.dropPending(this.pending, true);
         this.pending = [];
         // A fresh draft area: nothing left behind here can reach another conversation.
@@ -181,6 +217,10 @@ export default class Composer {
             if (item.thumb) {
                 URL.revokeObjectURL(item.thumb);
                 item.thumb = '';
+            }
+            if (item.media) {
+                URL.revokeObjectURL(item.media.url);
+                item.media = null;
             }
         });
     }
@@ -290,12 +330,19 @@ export default class Composer {
      */
     checkFile(file) {
         const cfg = config();
+        const name = file.name.toLowerCase();
+        if (this.canRecord() && (cfg.recordingtypes || []).some((type) => name.endsWith(type))) {
+            // Sent as a recording, with the recording size limit; the server checks the contents.
+            if (file.size > cfg.maxrecordingsize) {
+                return str('attachmenttoolargejs', file.name + ' (' + cfg.maxrecordingsizetext + ')');
+            }
+            return null;
+        }
         if (file.size > cfg.maxattachmentsize) {
             return str('attachmenttoolargejs', file.name + ' (' + cfg.maxattachmentsizetext + ')');
         }
         const types = cfg.acceptedtypes || [];
         if (types.length && !types.includes('*')) {
-            const name = file.name.toLowerCase();
             const ok = types.some((type) => type.startsWith('.') && name.endsWith(type.toLowerCase()));
             if (!ok) {
                 return str('attachmenttypejs', file.name);
@@ -308,16 +355,17 @@ export default class Composer {
      * Upload files straight away and show them in the pending list.
      *
      * @param {File[]} files
+     * @param {String} [recorded] 'audio' or 'video' for a clip made with the recorder
      */
-    addFiles(files) {
-        if (!files.length || !this.canAttach()) {
+    addFiles(files, recorded) {
+        if (!files.length || !(recorded ? this.canRecord() : this.canAttach())) {
             return;
         }
         const cfg = config();
         files.forEach((file) => {
             const active = this.pending.filter((item) => item.status !== 'error').length;
             const item = {id: uniqueId('msgsc-file'), file, name: file.name, progress: 0, status: 'uploading',
-                error: '', serverName: '', thumb: '', sizetext: ''};
+                error: '', serverName: '', thumb: '', sizetext: '', media: null};
             if (active >= cfg.maxattachments) {
                 item.status = 'error';
                 item.error = str('toomanyattachmentsjs', cfg.maxattachments);
@@ -335,6 +383,9 @@ export default class Composer {
             }
             if (file.type.startsWith('image/')) {
                 item.thumb = URL.createObjectURL(file);
+            } else if (recorded) {
+                // Let the author listen to or watch the clip before sending it.
+                item.media = {kind: recorded, url: URL.createObjectURL(file)};
             }
             this.announce(str('uploading') + ' ' + file.name);
             this.upload(item);
@@ -380,7 +431,7 @@ export default class Composer {
             item.name = response.filename;
             item.sizetext = response.filesizetext;
             this.renderPending();
-            this.announce(response.filename);
+            this.announce(item.media ? str('recordingready', response.filename) : response.filename);
             return response;
         }).catch((error) => {
             if (item.dropped) {
@@ -428,6 +479,12 @@ export default class Composer {
             const children = [];
             if (item.thumb) {
                 children.push(el('img', {src: item.thumb, alt: '', className: 'msgsc-pending-thumb'}));
+            } else if (item.media) {
+                const player = el(item.media.kind, {src: item.media.url, controls: true, preload: 'metadata',
+                    playsinline: true, className: 'msgsc-pending-player msgsc-pending-' + item.media.kind,
+                    'aria-label': item.name});
+                fixDuration(player);
+                children.push(player);
             } else {
                 children.push(icon('fa fa-file msgsc-pending-icon'));
             }
@@ -542,7 +599,8 @@ export default class Composer {
         }
         const form = new ModalForm({
             formClass: 'local_messagingsupercharger\\form\\compose',
-            args: {conversationid, text: textarea.value, draftitemid: this.canAttach() ? this.draftitemid : 0},
+            args: {conversationid, text: textarea.value,
+                draftitemid: this.canAttach() || this.canRecord() ? this.draftitemid : 0},
             modalConfig: {title: str('richeditor'), large: true},
             saveButtonText: str('send'),
             returnFocus: textarea,

@@ -34,6 +34,7 @@ import * as Repository from 'local_messagingsupercharger/repository';
 import {config, enabled, str} from 'local_messagingsupercharger/state';
 import {el, button, icon, isolate, formatTime} from 'local_messagingsupercharger/dom';
 import {prepare as prepareImages} from 'local_messagingsupercharger/image_viewer';
+import {prepare as preparePlayers} from 'local_messagingsupercharger/media';
 
 const DECOR = 'msgsc-decor';
 
@@ -79,6 +80,7 @@ export default class Decorations {
         this.messageElements().forEach((node) => {
             const id = node.getAttribute('data-message-id');
             prepareImages(node.querySelector(Selectors.MESSAGE_TEXT));
+            preparePlayers(node.querySelector(Selectors.MESSAGE_TEXT));
             if (!/^\d+$/.test(id)) {
                 return;
             }
@@ -174,6 +176,7 @@ export default class Decorations {
                 // Formatted and cleaned by core's message_format_message_text() on the server.
                 text.innerHTML = data.text;
                 prepareImages(text);
+                preparePlayers(text);
             }
             data.text = '';
         }
@@ -434,6 +437,7 @@ export default class Decorations {
                 // Formatted and cleaned by core's message_format_message_text() on the server.
                 text.innerHTML = e.detail.text;
                 prepareImages(text);
+                preparePlayers(text);
             }
             const data = this.byId[String(messageid)];
             if (data) {

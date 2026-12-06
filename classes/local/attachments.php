@@ -86,20 +86,117 @@ class attachments {
     }
 
     /**
+     * What a user may send in a conversation: ordinary attachments, recordings, and
+     * recordings with video. check_file() checks each file against these.
+     *
+     * @param \stdClass $conversation
+     * @param int $userid
+     * @return array ['attach' => bool, 'record' => bool, 'video' => bool, 'context' => the
+     *         context the capabilities were checked in]
+     */
+    public static function rules(\stdClass $conversation, int $userid): array {
+        $record = features::enabled(features::RECORDING)
+            && conversations::has_capability('sendrecordings', $conversation, $userid);
+        return [
+            'attach' => features::enabled(features::ATTACHMENTS)
+                && conversations::has_capability('sendattachments', $conversation, $userid),
+            'record' => $record,
+            'video' => $record && features::recording_video(),
+            'context' => conversations::context($conversation),
+        ];
+    }
+
+    /**
+     * Throw unless the user may send files of some kind (attachments or recordings).
+     *
+     * @param array $rules From rules()
+     * @param \stdClass $conversation
+     * @param int $userid
+     * @throws \moodle_exception
+     */
+    public static function require_can_send_files(array $rules, \stdClass $conversation, int $userid): void {
+        if ($rules['attach'] || $rules['record']) {
+            return;
+        }
+        features::require_enabled(features::ATTACHMENTS);
+        conversations::require_capability('sendattachments', $conversation, $userid);
+    }
+
+    /**
+     * Check one file against what the user may send. It goes as a recording when the user
+     * may send recordings and it is one: a recorder format whose content really is that
+     * container, video only where video is allowed, within the recording size limit. Any
+     * other file goes as an ordinary attachment: attachments allowed, an allowed type,
+     * within the attachment size limit.
+     *
+     * @param string $path File on disk
+     * @param string $filename Its name, as uploaded
+     * @param array $rules From rules()
+     * @throws \moodle_exception With a message the user can act on
+     */
+    public static function check_file(string $path, string $filename, array $rules): void {
+        $filesize = (int)filesize($path);
+        if ($rules['record'] && media::is_recording_name($filename)) {
+            $kind = media::kind_of_path($path, $filename);
+            $max = features::max_recording_size();
+            if ($kind === null) {
+                $problem = new \moodle_exception('attachmentcontentmismatch', features::COMPONENT, '', $filename);
+            } else if ($kind === media::VIDEO && !$rules['video']) {
+                $problem = new \moodle_exception('recordingvideonotallowed', features::COMPONENT, '', $filename);
+            } else if ($filesize > $max) {
+                $problem = new \moodle_exception(
+                    'attachmenttoolarge',
+                    features::COMPONENT,
+                    '',
+                    (object)['name' => $filename, 'max' => display_size($max)]
+                );
+            } else {
+                return;
+            }
+            if (!$rules['attach']) {
+                throw $problem;
+            }
+        }
+        if (!$rules['attach']) {
+            // What require_enabled() and require_capability() would throw for attachments.
+            features::require_enabled(features::ATTACHMENTS);
+            throw new \required_capability_exception(
+                $rules['context'],
+                'local/messagingsupercharger:sendattachments',
+                'nopermissions',
+                ''
+            );
+        }
+        self::validate_file($filename, $filesize);
+    }
+
+    /**
      * Check a whole draft area against the admin limits. The upload endpoint checks as
      * files arrive; this repeats the checks at send time because the draft area is the
      * user's own and can be written by other core endpoints too.
      *
      * @param \stored_file[] $files
+     * @param array|null $rules From rules(), to accept recordings; null checks every file as
+     *        an ordinary attachment
      * @throws \moodle_exception
      */
-    public static function validate_files(array $files): void {
+    public static function validate_files(array $files, ?array $rules = null): void {
         if (count($files) > features::max_attachments()) {
             throw new \moodle_exception('toomanyattachments', features::COMPONENT, '', features::max_attachments());
         }
         foreach ($files as $file) {
-            self::validate_file($file->get_filename(), (int)$file->get_filesize());
-            self::validate_stored_content($file);
+            if ($rules === null) {
+                self::validate_file($file->get_filename(), (int)$file->get_filesize());
+                self::validate_stored_content($file);
+                continue;
+            }
+            $path = $file->copy_content_to_temp('local_messagingsupercharger');
+            try {
+                self::check_file($path, $file->get_filename(), $rules);
+                self::validate_content($path, $file->get_filename());
+            } finally {
+                @unlink($path);
+            }
         }
     }
 
@@ -118,8 +215,8 @@ class attachments {
 
     /**
      * Check that a file's contents match its name: programs and scripts are refused
-     * whatever they are called, and images, PDFs and plain text must really be what their
-     * extension says. Other types (office documents, archives and so on) cannot be told
+     * whatever they are called, and images, recordings (Ogg, MP4 and WebM), PDFs and plain
+     * text must really be what their extension says. Other types (office documents, archives and so on) cannot be told
      * apart reliably by content, so for them only the first rule applies; a site that
      * needs more should enable an antivirus plugin, which scan_upload() uses.
      *
@@ -141,6 +238,9 @@ class attachments {
                 $info = @getimagesize($path);
                 $ok = $info !== false && str_starts_with((string)($info['mime'] ?? ''), 'image/');
             }
+        } else if (media::is_recording_name($filename)) {
+            // Audio and video are played in the page, so they must be the container they claim.
+            $ok = media::kind_of_path($path, $filename) !== null;
         } else if ($claimed === 'application/pdf') {
             $ok = $detected === 'application/pdf';
         } else if ($claimed === 'text/plain') {
@@ -231,11 +331,23 @@ class attachments {
      * @param string $filename
      * @param int $userid
      * @param int $draftitemid The draft area it is going into
+     * @param array|null $rules From rules(), to accept recordings; null checks the file as an
+     *        ordinary attachment
      * @throws \moodle_exception
      */
-    public static function check_upload(string $path, string $filename, int $userid, int $draftitemid): void {
+    public static function check_upload(
+        string $path,
+        string $filename,
+        int $userid,
+        int $draftitemid,
+        ?array $rules = null
+    ): void {
         $filesize = (int)filesize($path);
-        self::validate_file($filename, $filesize);
+        if ($rules === null) {
+            self::validate_file($filename, $filesize);
+        } else {
+            self::check_file($path, $filename, $rules);
+        }
         $waiting = self::draft_files($userid, $draftitemid);
         if (count($waiting) >= features::max_attachments()) {
             throw new \moodle_exception('toomanyattachments', features::COMPONENT, '', features::max_attachments());
@@ -276,7 +388,15 @@ class attachments {
         if (!$attached && !$inline) {
             return [null, $html];
         }
-        self::validate_files($attached);
+        $conversation = conversations::get($conversationid);
+        $rules = self::rules($conversation, $userid);
+        self::require_can_send_files($rules, $conversation, $userid);
+        self::validate_files($attached, $rules);
+        if ($inline && !$rules['attach']) {
+            // Images in rich text are attachments too.
+            features::require_enabled(features::ATTACHMENTS);
+            conversations::require_capability('sendattachments', $conversation, $userid);
+        }
         foreach ($inline as $file) {
             self::validate_file($file->get_filename(), (int)$file->get_filesize());
             self::validate_stored_content($file);
@@ -407,8 +527,9 @@ class attachments {
     /**
      * The HTML attachment list appended to a message. It is part of the message text,
      * so it shows wherever core shows messages: the drawer, the messages page, email
-     * and the Moodle app. It uses plain links and images only, which survive core's
-     * HTML cleaning and read sensibly as text.
+     * and the Moodle app. It uses plain links, images and audio and video players (for
+     * recordings and other Ogg, MP4 and WebM files), which survive core's HTML cleaning
+     * and read sensibly as text.
      *
      * @param int $setid
      * @return string
@@ -422,7 +543,9 @@ class attachments {
         foreach ($files as $file) {
             $name = $file->get_filename();
             $url = self::file_url($file);
-            if (file_mimetype_in_typegroup($file->get_mimetype(), 'web_image')) {
+            $isimage = file_mimetype_in_typegroup($file->get_mimetype(), 'web_image');
+            $kind = $isimage ? null : media::kind_of_stored($file);
+            if ($isimage) {
                 // The image itself, not a thumbnail: the page scales it to the width available
                 // (never beyond its real size), and clicking it opens a full-size viewer.
                 $attributes = ['src' => $url->out(false), 'alt' => $name, 'class' => 'msgsc-attachment-thumb'];
@@ -436,6 +559,8 @@ class attachments {
                 $content = \html_writer::empty_tag('img', $attributes);
                 $items[] = \html_writer::link($url, $content, ['class' => 'msgsc-attachment msgsc-attachment-image',
                     'title' => $name]);
+            } else if ($kind !== null) {
+                $items[] = self::render_player($file, $kind);
             } else {
                 $label = s($name) . ' (' . display_size($file->get_filesize()) . ')';
                 $items[] = \html_writer::link(
@@ -446,6 +571,50 @@ class attachments {
             }
         }
         return \html_writer::div(implode(' ', $items), 'msgsc-attachments');
+    }
+
+    /**
+     * A player for an audio or video file, with a download link under it for places that
+     * cannot play it (email, some apps). Spans only: cleanup::strip_attachments() finds the
+     * end of the list at its first closing div. The class "nomediaplugin" keeps core's media
+     * filter away: its VideoJS player plays WebM through ogv.js, which fails on recordings.
+     *
+     * @param \stored_file $file
+     * @param string $kind media::AUDIO or media::VIDEO
+     * @return string
+     */
+    protected static function render_player(\stored_file $file, string $kind): string {
+        $name = $file->get_filename();
+        $download = \html_writer::link(
+            self::file_url($file, true),
+            s($name) . ' (' . display_size($file->get_filesize()) . ')',
+            ['class' => 'msgsc-attachment-file nomediaplugin']
+        );
+        $attributes = [
+            'src' => self::file_url($file)->out(false),
+            'controls' => 'controls',
+            'preload' => 'metadata',
+            'class' => 'nomediaplugin msgsc-player',
+            'title' => $name,
+        ];
+        if ($kind === media::VIDEO) {
+            $attributes['playsinline'] = 'playsinline';
+        }
+        $player = \html_writer::tag($kind === media::VIDEO ? 'video' : 'audio', '', $attributes);
+        return \html_writer::span($player . ' ' . $download, 'msgsc-attachment msgsc-attachment-' . $kind);
+    }
+
+    /**
+     * May this file be shown in the page rather than downloaded? Images, and audio and
+     * video so that the players in messages can stream them (send_stored_file() answers
+     * range requests). Each is served with its own media type, which no browser runs as a
+     * page; everything else is always a download, so uploaded HTML never runs on the site.
+     *
+     * @param \stored_file $file
+     * @return bool
+     */
+    public static function served_inline(\stored_file $file): bool {
+        return file_mimetype_in_typegroup($file->get_mimetype(), ['web_image', 'web_audio', 'web_video']);
     }
 
     /**

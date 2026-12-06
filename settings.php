@@ -93,6 +93,33 @@ if ($hassiteconfig) {
             DAYSECS
         ));
 
+        // Recordings.
+        $settings->add(new admin_setting_heading(
+            "{$plugin}/recordingheading",
+            get_string('recordingheading', $plugin),
+            get_string('recordingheading_desc', $plugin)
+        ));
+        $settings->add(new admin_setting_configcheckbox(
+            "{$plugin}/recordingvideo",
+            get_string('recordingvideo', $plugin),
+            get_string('recordingvideo_desc', $plugin),
+            1
+        ));
+        $settings->add(new admin_setting_configduration(
+            "{$plugin}/maxrecordingduration",
+            get_string('maxrecordingduration', $plugin),
+            get_string('maxrecordingduration_desc', $plugin),
+            3 * MINSECS,
+            MINSECS
+        ));
+        $settings->add(new admin_setting_configselect(
+            "{$plugin}/maxrecordingsize",
+            get_string('maxrecordingsize', $plugin),
+            get_string('maxrecordingsize_desc', $plugin),
+            20 * 1024 * 1024,
+            get_max_upload_sizes($CFG->maxbytes ?? 0)
+        ));
+
         // Editing and email.
         $settings->add(new admin_setting_heading(
             "{$plugin}/editingheading",

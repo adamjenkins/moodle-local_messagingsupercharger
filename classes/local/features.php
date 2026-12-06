@@ -26,6 +26,8 @@ namespace local_messagingsupercharger\local;
 class features {
     /** @var string Attachments and drag-and-drop images. */
     const ATTACHMENTS = 'attachments';
+    /** @var string Audio and video recordings made in the send area. */
+    const RECORDING = 'recording';
     /** @var string Rich text compose modal. */
     const RICHTEXT = 'richtext';
     /** @var string Mentions in group conversations. */
@@ -49,9 +51,12 @@ class features {
 
     /** @var string[] Every feature, in settings order. */
     const ALL = [
-        self::ATTACHMENTS, self::RICHTEXT, self::MENTIONS, self::REACTIONS, self::EDITING,
+        self::ATTACHMENTS, self::RECORDING, self::RICHTEXT, self::MENTIONS, self::REACTIONS, self::EDITING,
         self::PINNING, self::LINKPREVIEWS, self::SEENBY, self::SCHEDULING, self::SEARCH, self::RESIZABLEDRAWER,
     ];
+
+    /** @var string[] File extensions the recorder writes, and the only ones accepted as recordings. */
+    const RECORDING_EXTENSIONS = ['ogg', 'oga', 'm4a', 'mp4', 'webm'];
 
     /** @var string Component name. */
     const COMPONENT = 'local_messagingsupercharger';
@@ -189,5 +194,43 @@ class features {
     public static function poll_interval(): int {
         $interval = (int)get_config(self::COMPONENT, 'pollinterval');
         return $interval > 0 ? max(5, $interval) : 15;
+    }
+
+    /**
+     * May recordings include video, or only audio?
+     *
+     * @return bool
+     */
+    public static function recording_video(): bool {
+        $value = get_config(self::COMPONENT, 'recordingvideo');
+        return $value === false || !empty($value);
+    }
+
+    /**
+     * Longest recording the recorder makes, in seconds.
+     *
+     * @return int
+     */
+    public static function max_recording_duration(): int {
+        $duration = (int)get_config(self::COMPONENT, 'maxrecordingduration');
+        return $duration > 0 ? $duration : 3 * MINSECS;
+    }
+
+    /**
+     * Largest recording accepted, in bytes, never above the site limit. Recordings have their
+     * own limit because a video of a few minutes is larger than most attachments.
+     *
+     * @return int
+     */
+    public static function max_recording_size(): int {
+        global $CFG;
+        $size = (int)get_config(self::COMPONENT, 'maxrecordingsize');
+        if ($size <= 0) {
+            $size = 20 * 1024 * 1024;
+        }
+        if (!empty($CFG->maxbytes)) {
+            $size = min($size, (int)$CFG->maxbytes);
+        }
+        return $size;
     }
 }

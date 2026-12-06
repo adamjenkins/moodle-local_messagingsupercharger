@@ -75,8 +75,9 @@ class sender {
             throw new \moodle_exception('messagetoolong', features::COMPONENT);
         }
         if ($hasattachments) {
-            features::require_enabled(features::ATTACHMENTS);
-            conversations::require_capability('sendattachments', $conversation, $userid);
+            // Attachments or recordings; each file is checked against what is allowed when
+            // its set is made (attachments::create_set()).
+            attachments::require_can_send_files(attachments::rules($conversation, $userid), $conversation, $userid);
         }
         if ($mentionids) {
             features::require_enabled(features::MENTIONS);
@@ -137,7 +138,12 @@ class sender {
             $attached || $inline,
             array_keys($mentions)
         );
-        attachments::validate_files($attached);
+        $rules = attachments::rules($conversation, $userid);
+        attachments::validate_files($attached, $rules);
+        if ($inline && !$rules['attach']) {
+            features::require_enabled(features::ATTACHMENTS);
+            conversations::require_capability('sendattachments', $conversation, $userid);
+        }
         foreach ($inline as $file) {
             attachments::validate_file($file->get_filename(), (int)$file->get_filesize());
         }

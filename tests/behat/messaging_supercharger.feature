@@ -123,3 +123,31 @@ Feature: Supercharged messaging in the message drawer
     And I log out
     And I log in as "outsider"
     And I should be refused the message attachment "minutes.txt"
+
+  @javascript
+  Scenario: The record buttons follow the recording settings and capability
+    Given I log in as "student1"
+    And I open messaging
+    And I open the "Private" conversations list
+    And I select "Student 2" conversation in messaging
+    Then "Record a voice note" "button" should be visible
+    And "Record a video" "button" should be visible
+    And I log out
+    And the following config values are set as admin:
+      | recordingvideo | 0 | local_messagingsupercharger |
+    And I log in as "student1"
+    And I open messaging
+    And I open the "Private" conversations list
+    And I select "Student 2" conversation in messaging
+    And "Record a voice note" "button" should be visible
+    And "Record a video" "button" should not be visible
+    And I log out
+    And the following "permission overrides" exist:
+      | capability                                  | permission | role | contextlevel | reference |
+      | local/messagingsupercharger:sendrecordings | Prohibit   | user | System       |           |
+    And I log in as "student1"
+    And I open messaging
+    And I open the "Private" conversations list
+    And I select "Student 2" conversation in messaging
+    And "Record a voice note" "button" should not be visible
+    And "Attach files" "button" should be visible

@@ -35,6 +35,9 @@ const STRING_KEYS = [
     'jumptomessage', 'reactedwith', 'linkpreview', 'attachmentonly', 'schedulesaved',
     'toomanyattachmentsjs', 'attachmenttoolargejs', 'attachmenttypejs', 'pinnedcount', 'scheduledcount',
     'send', 'seenbyheading', 'resizedrawer', 'imagefit', 'imageoriginal', 'imageviewer',
+    'recordaudio', 'recordvideo', 'recordingstarted', 'recordingstop', 'recordingcancel', 'recordingcancelled',
+    'recordingready', 'recordingautostopped', 'recordingnopermission', 'recordingunsupported', 'recordingpreview',
+    'recordingtime',
 ];
 
 const state = {

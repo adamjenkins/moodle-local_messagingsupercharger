@@ -37,6 +37,14 @@ $capabilities = [
             'user' => CAP_ALLOW,
         ],
     ],
+    'local/messagingsupercharger:sendrecordings' => [
+        'riskbitmask' => RISK_SPAM,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_COURSE,
+        'archetypes' => [
+            'user' => CAP_ALLOW,
+        ],
+    ],
     'local/messagingsupercharger:userichtext' => [
         'riskbitmask' => RISK_SPAM,
         'captype' => 'write',
