@@ -30,6 +30,8 @@ export default {
     // Widget roots: the drawer on every page (message_drawer.mustache) and the full
     // messages page (message_index.mustache). Both can be on /message/index.php at once.
     ROOTS: '[data-region="message-drawer"], [data-region="message-index"]',
+    // The full messages page's root, which can open on a conversation from its address.
+    MESSAGES_PAGE: '[data-region="message-index"]',
 
     // The drawer's outer container (core/drawer.mustache); closing the drawer hides this.
     DRAWER_CONTAINER: '[data-region="right-hand-drawer"]',

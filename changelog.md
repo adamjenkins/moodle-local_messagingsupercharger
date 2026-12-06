@@ -3,6 +3,22 @@
 All notable changes to this plugin are documented here, newest first, in the
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.2.1] - 2026-12-06
+
+### Fixed
+
+- Moodle 4.5: when the messages page opened directly on a conversation
+  (`/message/index.php?convid=`, `?id=` or `?user2=`: the plugin's mention notifications,
+  the rich-text editor's return, held emails, and push notifications), the send area had
+  only core's emoji and send buttons. On 4.5 the plugin learns the conversation from core's
+  route changes, and the page routes before the plugin has started. The controller now
+  reads the conversation from the page's address when it starts on the messages page with
+  a conversation showing: a user (`user2`, which defaults to `id`) first, then `convid`, as
+  `message/index.php` does. Moodle 5.1 and later were not affected. Behat scenario
+  "The messages page opened on a conversation from its address shows the send area
+  buttons" covers the three addresses. Thanks to luvared for the report, the diagnosis and
+  the suggested fix (#8).
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

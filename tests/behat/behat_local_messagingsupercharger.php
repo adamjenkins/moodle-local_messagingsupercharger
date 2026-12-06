@@ -131,4 +131,35 @@ JS;
     public function i_visit_the_message_attachment(string $filename): void {
         $this->execute('behat_general::i_visit', [$this->attachment_url($filename)]);
     }
+
+    /**
+     * Open the messages page directly on a private conversation, by its address.
+     *
+     * By convid, the conversation between the two users; by id or user2, the second user.
+     *
+     * @When /^I open the messages of "(?P<user_string>[^"]*)" with "(?P<other_string>[^"]*)" by "(?P<param>convid|id|user2)"$/
+     * @param string $username The user who is logged in
+     * @param string $othername The other member of the conversation
+     * @param string $param The address parameter: convid, id or user2
+     */
+    public function i_open_the_messages_of_with_by(
+        string $username,
+        string $othername,
+        string $param
+    ): void {
+        $userid = $this->get_user_id_by_identifier($username);
+        $otherid = $this->get_user_id_by_identifier($othername);
+        if ($param === 'convid') {
+            $value = \core_message\api::get_conversation_between_users([$userid, $otherid]);
+            if (!$value) {
+                throw new \Behat\Mink\Exception\ExpectationException(
+                    "No conversation between $username and $othername",
+                    $this->getSession()
+                );
+            }
+        } else {
+            $value = $otherid;
+        }
+        $this->execute('behat_general::i_visit', [new moodle_url('/message/index.php', [$param => $value])]);
+    }
 }

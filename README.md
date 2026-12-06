@@ -178,7 +178,8 @@ Everything the plugin assumes about Moodle's messaging page is in two places:
 `amd/src/selectors.js` (the DOM) and `amd/src/send_interceptor.js` (the send web service
 names). Check those two files against the core_message templates and JavaScript.
 Moodle 5.1 and later put the open conversation on the conversation footer; on 4.5 the
-plugin follows the message drawer's route changes instead (`amd/src/controller.js`).
+plugin follows the message drawer's route changes instead, and reads the page's address
+when the messages page opens directly on a conversation (`amd/src/controller.js`).
 The styles work with Bootstrap 4 (Moodle 4.5) and 5: Bootstrap 5 variables have fallbacks,
 and the plugin uses its own classes where the two differ.
 

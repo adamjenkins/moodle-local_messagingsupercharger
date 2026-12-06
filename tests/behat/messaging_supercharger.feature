@@ -151,3 +151,17 @@ Feature: Supercharged messaging in the message drawer
     And I select "Student 2" conversation in messaging
     And "Record a voice note" "button" should not be visible
     And "Attach files" "button" should be visible
+
+  @javascript
+  Scenario Outline: The messages page opened on a conversation from its address shows the send area buttons
+    Given I log in as "student1"
+    When I open the messages of "student1" with "student2" by "<param>"
+    Then I should see "Hello there" in the "[data-region='message-index']" "css_element"
+    And "Attach files" "button" in the "[data-region='message-index']" "css_element" should be visible
+    And "Record a voice note" "button" in the "[data-region='message-index']" "css_element" should be visible
+
+    Examples:
+      | param  |
+      | convid |
+      | id     |
+      | user2  |

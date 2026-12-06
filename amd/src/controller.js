@@ -81,6 +81,12 @@ export default class Controller {
         this.routeObserver = new MutationObserver(() => null);
         this.routeObserver.observe(root, {subtree: true, attributes: true, attributeFilter: ['data-from-panel']});
         subscribe(MessageDrawerEvents.ROUTE_CHANGED, (record) => this.routeChanged(record));
+        // Moodle 4.5: the messages page can open a conversation from its address before this
+        // controller exists (core routes in MessageDrawer.init(), while main.init() first waits
+        // for the configuration), so that ROUTE_CHANGED has already gone by. Read the address.
+        if (root.matches(Selectors.MESSAGES_PAGE) && this.conversationVisible()) {
+            this.route = Controller.routeFromAddress(window.location.search);
+        }
 
         this.observer = new MutationObserver(() => this.scheduleRefresh());
         this.observer.observe(root, {
@@ -148,6 +154,25 @@ export default class Controller {
             otherUserId: parseInt(otherUserId, 10) ? String(parseInt(otherUserId, 10)) : null,
         };
         this.scheduleRefresh();
+    }
+
+    /**
+     * The conversation the messages page opened on, read from its address as
+     * message/index.php reads it: a user (user2, which defaults to id) first, then convid.
+     *
+     * A user with no conversation yet, or one the person may not see, is refused by the
+     * server like any other, and then no conversation is used.
+     *
+     * @param {String} search The page's location.search
+     * @returns {Object} {conversationId, otherUserId}
+     */
+    static routeFromAddress(search) {
+        const params = new URLSearchParams(search);
+        const otheruserid = parseInt(params.has('user2') ? params.get('user2') : params.get('id'), 10);
+        if (otheruserid > 0) {
+            return {conversationId: null, otherUserId: String(otheruserid)};
+        }
+        return {conversationId: parseInt(params.get('convid'), 10) || null, otherUserId: null};
     }
 
     /**
