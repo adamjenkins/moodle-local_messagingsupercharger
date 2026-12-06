@@ -3,6 +3,34 @@
 All notable changes to this plugin are documented here, newest first, in the
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.2.0] - 2026-12-06
+
+### Added
+
+- Voice notes and videos recorded in the send area: microphone and camera buttons next to
+  the paper clip, a timer, Stop and Cancel while recording, an automatic stop at the
+  maximum length, and a preview to listen to or watch before sending. Recording uses the
+  browser's own `MediaRecorder` (MP4, Ogg or WebM, whichever the browser records), and the
+  clip is uploaded and sent like an attachment, with the same checks: number of files,
+  quota, content check and antivirus (#7, proposed by luvared, with the use case of a
+  language teacher sending pronunciation notes; thanks).
+- Capability `local/messagingsupercharger:sendrecordings` (default: authenticated user).
+- Settings "Allow video", "Maximum recording length" (3 minutes) and "Maximum recording
+  size" (20 MB). Recordings are accepted even when audio and video are not among the
+  allowed attachment types; only the recorder's formats are, and only when the content is
+  that container.
+- Audio and video attachments get a player in the conversation (`<audio>`/`<video>` with
+  the class `nomediaplugin`, so core's media filter leaves them alone), with a download
+  link under it. Whether a WebM or MP4 file is audio or video is read from its track
+  headers (`classes/local/media.php`, adapted from local_textless_forum), so a voice note
+  recorded as WebM in Chrome plays as audio.
+
+### Changed
+
+- Audio and video files are served inline, with their media type, so the players can
+  stream them. Everything else except images is still always a download.
+- Ogg, MP4 and WebM attachments must really be the container their extension names.
+
 ## [0.1.6] - 2026-12-05
 
 ### Fixed
